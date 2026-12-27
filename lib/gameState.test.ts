@@ -361,6 +361,24 @@ describe('undo', () => {
     expect(gameData()).toEqual(before);
   });
 
+  it('takes back a new round, and the success that triggered the endgame', () => {
+    startRigged(['A'], 1);
+    draw('TRICK');
+    store.getState().stopAndAttempt();
+    const beforeSuccess = gameData();
+    attempt(true);
+    const beforeNextTurn = gameData();
+    store.getState().nextTurn();
+    expect(store.getState()).toMatchObject({ round: 2, endgame: { stage: 'FINAL_ROUND' } });
+
+    store.getState().undo();
+    expect(gameData()).toEqual(beforeNextTurn);
+    expect(store.getState()).toMatchObject({ round: 1, endgame: { stage: 'FINISHING_ROUND' } });
+    store.getState().undo();
+    expect(gameData()).toEqual(beforeSuccess);
+    expect(store.getState().endgame).toBeNull();
+  });
+
   it('keeps the last 10 actions, and ignored actions do not use one up', () => {
     startRigged(['A'], 100);
     for (let turn = 0; turn < 3; turn++) playTurn(false);
@@ -376,14 +394,18 @@ describe('undo', () => {
 });
 
 describe('persistence', () => {
-  it('rehydrates a mid-attempt game after a refresh, without the undo history (27)', async () => {
-    startRigged(['A', 'B'], 10);
+  it('rehydrates a mid-attempt final round after a refresh, without the undo history (27)', async () => {
+    // Every saved field differs from a fresh store's, so losing any of them shows
+    startRigged(['A', 'B'], 1);
     playTurn(true);
+    playTurn(false);
     draw('TRICK', 'STYLE');
     store.getState().stopAndAttempt();
     attempt(false);
     const before = gameData();
-    expect(before).toMatchObject({ phase: 'ATTEMPT', attemptsRemaining: 1 });
+    expect(before).toMatchObject({
+      phase: 'ATTEMPT', attemptsRemaining: 1, round: 2, endgame: { stage: 'FINAL_ROUND' },
+    });
 
     store = await loadStore();
     expect(store.getState().phase).toBe('SETUP');
@@ -392,7 +414,7 @@ describe('persistence', () => {
     expect(store.getState().past).toEqual([]);
 
     attempt(true);
-    expect(scores()).toEqual([1, 2]);
+    expect(scores()).toEqual([3, 0]);
   });
 
   it('resetGame goes back to setup and removes the saved game', () => {
