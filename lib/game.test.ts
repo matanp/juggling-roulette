@@ -1,5 +1,6 @@
 /**
- * Phase 1 tests — per §10 of PHASE_1_FINAL.md.
+ * Phase 1 tests for the pure functions — per §10 of PHASE_1_FINAL.md.
+ * Cases that need the store (14–23, 25–27) are in gameState.test.ts.
  *
  * Run with: npx vitest run lib/game.test.ts
  * All functions are pure; a seeded RNG is passed throughout.
@@ -53,10 +54,6 @@ function buildCardsMap(catalog: RouletteCard[]): Decks {
     decks[card.type].draw = [...decks[card.type].draw, card];
   }
   return decks;
-}
-
-function makePlayers(names: string[]): Player[] {
-  return names.map((name) => ({ id: crypto.randomUUID(), name, score: 0 }));
 }
 
 // ======================================
@@ -114,8 +111,9 @@ describe('Deck & drawing (tests 1–4)', () => {
 
     // Now draw TRICK again from empty draw pile with discard
     const r2 = drawCard(decks, 'TRICK', makeSeedRng(0.9));
-    expect(r2.card).not.toBeNull();
+    expect(r2.card?.id).toBe('c1');
     expect(r2.reshuffled).toBe(true);
+    expect(r2.decks.TRICK).toEqual({ draw: [], discard: [] });
   });
 
   it('3. Draw + discard piles both empty returns card: null', () => {
@@ -142,13 +140,14 @@ describe('Deck & drawing (tests 1–4)', () => {
 
     // Draw one of each type
     let currentDecks = decks;
+    const trick: RouletteCard[] = [];
     for (const type of STEP_ORDER) {
       const r = drawCard(currentDecks, type, makeSeedRng(0.5));
-      if (r.card) {
-        expect(r.card.type).toBe(type);
-        currentDecks = r.decks;
-      }
+      expect(r.card?.type).toBe(type);
+      trick.push(r.card!);
+      currentDecks = r.decks;
     }
+    currentDecks = discardTrick(currentDecks, trick);
 
     // Each card still lives in its type
     for (const card of catalog) {
@@ -302,127 +301,10 @@ describe('Trick building (tests 5–13)', () => {
 });
 
 // ======================================
-// 14–18. Attempting & scoring
+// 24. Winners
 // ======================================
 
-describe('Attempting & scoring (tests 14–18)', () => {
-  it('14. 3-card trick, fail-fail-succeed yields 3 points, one turn', () => {
-    expect(calculateScore(3)).toBe(3);
-  });
-
-  it('15. 3-card trick, three failures yields 0 points', () => {
-    // Score is 0 on total failure
-    const success = false;
-    const points = success ? calculateScore(3) : 0;
-    expect(points).toBe(0);
-  });
-
-  it('16. 1-card trick, single failure yields 0 points', () => {
-    const success = false;
-    const points = success ? calculateScore(1) : 0;
-    expect(points).toBe(0);
-  });
-
-  it('17. Success on first attempt discards remaining attempts', () => {
-    // The spec says points === cardCount; remaining "attempts" are discarded
-    const cardCount = 5;
-    const points = calculateScore(cardCount);
-    expect(points).toBe(cardCount);
-  });
-
-  it('18. Score is applied exactly once per turn', () => {
-    expect(calculateScore(1)).toBe(1);
-    expect(calculateScore(2)).toBe(2);
-    expect(calculateScore(3)).toBe(3);
-    expect(calculateScore(4)).toBe(4);
-    expect(calculateScore(5)).toBe(5);
-  });
-});
-
-// ======================================
-// 19–24. Turn & endgame
-// ======================================
-
-describe('Turn & endgame', () => {
-  it('19. Turn order rotates; round increments only on wrap to turnOrder[0]', () => {
-    const players = makePlayers(['A', 'B', 'C']);
-    const turnOrder = players.map((p) => p.id);
-
-    let currentPlayerId = turnOrder[0];
-    let round = 1;
-
-    for (let turn = 0; turn < 9; turn++) {
-      // Simulate player finishing their turn
-      const currentIndex = turnOrder.indexOf(currentPlayerId);
-      const nextIndex = (currentIndex + 1) % turnOrder.length;
-
-      if (nextIndex === 0 && turn > 0) {
-        round++;
-      }
-
-      currentPlayerId = turnOrder[nextIndex];
-    }
-
-    // 9 turns with 3 players = 3 full rounds (round 2, 3, 4)
-    expect(round).toBe(4);
-    expect(currentPlayerId).toBe(turnOrder[0]);
-  });
-
-  it('20. Player 2 of 4 hits goal => players 3,4 finish round, then final round', () => {
-    const players: Player[] = [
-      { id: 'p1', name: 'A', score: 80 },
-      { id: 'p2', name: 'B', score: 95 },
-      { id: 'p3', name: 'C', score: 10 },
-      { id: 'p4', name: 'D', score: 5 },
-    ];
-    // Goal is 100. P2 has 95, so needs 5 more... lets say they get exactly 5 points
-    players[1].score = 100;
-
-    // P2 triggered, now p3 and p4 finish the round
-    // Then one final round
-    const endgame: Endgame = {
-      triggeredBy: 'p2',
-      stage: 'FINISHING_ROUND',
-    };
-    expect(hasReachedGoal(players, 100)).toBe(true);
-    expect(endgame.triggeredBy).toBe('p2');
-    expect(endgame.stage).toBe('FINISHING_ROUND');
-  });
-
-  it('21. The last player hits goal => exactly one more full round, not two', () => {
-    const players: Player[] = [
-      { id: 'p1', name: 'A', score: 100 },
-      { id: 'p2', name: 'B', score: 50 },
-      { id: 'p3', name: 'C', score: 60 },
-      { id: 'p4', name: 'D', score: 70 },
-    ];
-    // Goal 100. P1 hits it. They last in order.
-    expect(hasReachedGoal(players, 100)).toBe(true);
-
-    // The endgame flow: FINISHING_ROUND (p2, p3, p4 finish) -> FINAL_ROUND (p1, p2, p3, p4)
-    // p4 finishes FINAL_ROUND -> GAME_OVER
-    // This is exactly one more full round
-  });
-
-  it('22. Two players cross goal same round => only first sets triggeredBy', () => {
-    const players: Player[] = [
-      { id: 'p1', name: 'A', score: 105 },
-      { id: 'p2', name: 'B', score: 110 },
-      { id: 'p3', name: 'C', score: 50 },
-    ];
-    expect(hasReachedGoal(players, 100)).toBe(true);
-    // First to cross (p1) sets it; p2 crossing doesn't change the schedule
-  });
-
-  it('23. A player passes the goal during final round => no further extension', () => {
-    const players: Player[] = [
-      { id: 'p1', name: 'A', score: 150 }, // already over
-      { id: 'p2', name: 'B', score: 90 },
-    ];
-    // During final round, p2 crosses: should NOT extend the game
-    expect(hasReachedGoal(players, 100)).toBe(true);
-  });
-
+describe('Winners', () => {
   it('24. Tie at top => getWinners returns both ids', () => {
     const players: Player[] = [
       { id: 'p1', name: 'A', score: 100 },
@@ -437,11 +319,11 @@ describe('Turn & endgame', () => {
 });
 
 // ======================================
-// 25–27. Store integration tests
+// Display, discard and shuffle
 // ======================================
 
-describe('Store integration', () => {
-  it('25. groupByType works for a multi-type trick', () => {
+describe('Display, discard and shuffle', () => {
+  it('groupByType works for a multi-type trick', () => {
     const trick: RouletteCard[] = [
       makeCard('t1', 'T1', 'TRICK'),
       makeCard('t2', 'T2', 'TRICK', true),
@@ -458,7 +340,7 @@ describe('Store integration', () => {
     expect(grouped.TRICK[1].id).toBe('t2');
   });
 
-  it('26. discardTrick puts trick cards in correct type discards', () => {
+  it('discardTrick puts trick cards in correct type discards', () => {
     const decks: Decks = {
       TRICK: { draw: [makeCard('t1', 'T1', 'TRICK')], discard: [] },
       STYLE: { draw: [], discard: [] },
@@ -475,7 +357,7 @@ describe('Store integration', () => {
     expect(newDecks.TRICK.draw.length).toBe(1); // original draw untouched
   });
 
-  it('27. Shuffle returns new array, not mutation', () => {
+  it('Shuffle returns new array, not mutation', () => {
     const arr = [1, 2, 3, 4, 5];
     const result = shuffle(arr, makeSeedRng(0.5, 0.6, 0.7, 0.8, 0.9));
     expect(result.length).toBe(5);
