@@ -1,10 +1,8 @@
 /**
  * Card catalog.
  *
- * Phase 1: seeded sample (empty array is fine — startGame validates).
- * Phase 2: wired to return fetched cards.
- *
- * This is a plain data file — no Prisma, no fetch, no I/O.
+ * Cards live in this file: a plain data file, with no database, fetch or I/O.
+ * To change the cards, edit the list in getCards().
  */
 
 export type CardType = 'TRICK' | 'STYLE' | 'FINISH' | 'WEIRD';
@@ -20,8 +18,7 @@ export interface RouletteCard {
 }
 
 /**
- * Return the seeded card catalog for phase 1.
- * Phase 2 will replace this with a fetch call.
+ * Return the card catalog. startGame copies it into the decks.
  */
 export function getCards(): RouletteCard[] {
   return [
