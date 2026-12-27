@@ -121,6 +121,15 @@ describe('startGame', () => {
     expect(() => startGame(['A'], 10, cards('STYLE', 's1'))).toThrow();
     expect(store.getState().phase).toBe('SETUP');
   });
+
+  it('gives each player their own id where crypto.randomUUID is missing, as on plain HTTP', () => {
+    vi.stubGlobal('crypto', {});
+    store.getState().startGame(['A', 'B', 'C'], 10, CATALOG);
+    const { players, turnOrder, currentPlayerId } = store.getState();
+    expect(new Set(players.map((p) => p.id)).size).toBe(3);
+    expect(turnOrder).toEqual(players.map((p) => p.id));
+    expect(currentPlayerId).toBe(turnOrder[0]);
+  });
 });
 
 describe('drawing', () => {
@@ -426,6 +435,15 @@ describe('persistence', () => {
 
     attempt(true);
     expect(scores()).toEqual([3, 0]);
+  });
+
+  it('leaves a saved game alone in the browser until the page asks for it', async () => {
+    startRigged(['A'], 10);
+    vi.stubGlobal('window', globalThis);
+    store = await loadStore();
+    expect(store.getState().phase).toBe('SETUP');
+    await store.persist.rehydrate();
+    expect(store.getState().phase).toBe('DRAW');
   });
 
   it('resetGame goes back to setup and removes the saved game', () => {
