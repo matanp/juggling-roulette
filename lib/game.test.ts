@@ -26,6 +26,7 @@ import {
   Decks,
   Player,
 } from './game';
+import type { Endgame } from './gameState';
 
 // ---- Helpers ----
 

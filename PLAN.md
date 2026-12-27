@@ -4,11 +4,8 @@
 
 | Layer | Status | Details |
 |---|---|---|
-| **DB schema** | ✅ Done | `RouletteCard` (`type`, `combo`, `name`), User model for NextAuth |
-| **Auth** | ✅ Done | NextAuth + Prisma adapter wired up |
+| **Card catalog** | ⚠️ Partial | `lib/cards.ts` — a plain list of cards (`type`, `combo`, `name`). The current cards are a first draft |
 | **Styling** | ✅ Done | Tailwind + DaisyUI |
-| **Card admin** | ✅ Done | `CardForm` — add CRUD cards into DB |
-| **Card rendering** | ⚠️ Partial | `RouletteCard` — basic display card (for admin) |
 | **Game logic** | ❌ Nothing | No game state, no phase management |
 | **Game pages** | ❌ Nothing | Page is still the Next.js default template |
 | **Game components** | ❌ Nothing | The 13 components from UI-UX-DESIGN.md don't exist |
@@ -21,11 +18,11 @@
 
 > **`PHASE_1_FINAL.md` is the authority for this phase.** What follows is the roadmap-level summary; the full contracts, state shape, and 27 test cases live there.
 
-**Architecture decisions:** local-only, one shared device. Game state is a Zustand store persisted to `localStorage`. Prisma/Supabase remains the **card catalog only** — cards are snapshotted into the decks at `startGame`, so nothing in the turn loop is async.
+**Architecture decisions:** local-only, one shared device. Game state is a Zustand store persisted to `localStorage`. There is no database and no sign-in. Cards live in `lib/cards.ts` and are snapshotted into the decks at `startGame`; nothing is async.
 
-### 1. `lib/cards.ts` — the only async file
+### 1. `lib/cards.ts` — the card catalog
 
-- `fetchCards()` — load all `RouletteCard` rows from Prisma. Called once, at game start.
+- `getCards()` — returns every `RouletteCard` in the file. Synchronous. Called once, at game start.
 
 ### 2. `lib/game.ts` — pure functions (no React, no I/O, no `Math.random`)
 
@@ -149,7 +146,7 @@ Phase 1 has no UI, so it is entirely unit-testable and should be entirely unit-t
 
 - "Start Game" button
 - Transitions SETUP → DRAW phase
-- `fetchCards()` from the DB, then `startGame(names, goal, cards)` snapshots them into the four piles. The DB is not read again for the rest of the game
+- `startGame(names, goal, getCards())` snapshots the cards into the four piles. The catalog is not read again for the rest of the game
 - Blocked if the catalog has zero TRICK cards
 
 ---
