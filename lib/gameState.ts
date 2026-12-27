@@ -348,10 +348,8 @@ export const useGameStore = create<GameStateStore>()(
           endgame: null,
           past: [],
         });
-        // Clear persisted state directly
-        if (typeof localStorage !== 'undefined') {
-          localStorage.removeItem('juggling-roulette');
-        }
+        // `persist` is missing when the browser blocks localStorage
+        useGameStore.persist?.clearStorage();
       },
     }),
     {

@@ -26,7 +26,8 @@ export default function SetupScreen() {
 
   // What still stops the game from starting, if anything
   let blocker: string | null = null;
-  if (typedName !== '') blocker = `Add ${typedName} or clear the name first.`;
+  if (nameTaken) blocker = 'Change or clear the name first.';
+  else if (typedName !== '') blocker = `Add ${typedName} or clear the name first.`;
   else if (players.length === 0) blocker = 'Add at least one player.';
   else if (goal === null) blocker = `Enter a goal from 1 to ${MAX_GOAL}.`;
 
@@ -70,7 +71,7 @@ export default function SetupScreen() {
           />
           <button
             type="submit"
-            className="btn btn-secondary"
+            className="btn btn-neutral"
             disabled={typedName === '' || nameTaken}
           >
             Add player
