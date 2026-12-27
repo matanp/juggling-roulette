@@ -4,7 +4,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CardType, getCards, RouletteCard, STEP_ORDER } from './cards';
+import { CardType, RouletteCard, STEP_ORDER } from './cards';
 import { Decks, drawableTypes, getWinners } from './game';
 import type { GameStateStore } from './gameState';
 
@@ -50,6 +50,17 @@ function seededRng(seed: number) {
 function cards(type: CardType, ...ids: string[]): RouletteCard[] {
   return ids.map((id) => ({ id, name: id, type, combo: id.endsWith('+') }));
 }
+
+/**
+ * A fixed catalog, so that no test depends on the real deck. Each type has a combo
+ * card, and four TRICK cards mean a reshuffle by the fifth turn at the latest.
+ */
+const CATALOG: RouletteCard[] = [
+  ...cards('TRICK', 't1+', 't2', 't3', 't4'),
+  ...cards('STYLE', 's1+', 's2', 's3'),
+  ...cards('FINISH', 'f1+', 'f2', 'f3'),
+  ...cards('WEIRD', 'w1+', 'w2', 'w3'),
+];
 
 /** Start a game whose draw piles come up in exactly the order given. */
 function startRigged(
@@ -105,8 +116,8 @@ afterEach(() => {
 describe('startGame', () => {
   it('rejects no players, a goal of zero or less, and a catalog without TRICK cards', () => {
     const { startGame } = store.getState();
-    expect(() => startGame([], 10, getCards())).toThrow();
-    expect(() => startGame(['A'], 0, getCards())).toThrow();
+    expect(() => startGame([], 10, CATALOG)).toThrow();
+    expect(() => startGame(['A'], 0, CATALOG)).toThrow();
     expect(() => startGame(['A'], 10, cards('STYLE', 's1'))).toThrow();
     expect(store.getState().phase).toBe('SETUP');
   });
@@ -428,9 +439,8 @@ describe('persistence', () => {
 
 describe('a full game', () => {
   it.each([1, 2, 3, 4, 5])('keeps every card exactly once, in its own type (4, 10, 11) [seed %i]', (seed) => {
-    const catalog = getCards();
     const byId = (a: RouletteCard, b: RouletteCard) => a.id.localeCompare(b.id);
-    const expected = [...catalog].sort(byId);
+    const expected = [...CATALOG].sort(byId);
 
     function checkCards() {
       const { decks, trick } = store.getState();
@@ -451,7 +461,7 @@ describe('a full game', () => {
     const turns: Record<string, number> = {};
     let reshuffles = 0;
 
-    store.getState().startGame(['A', 'B', 'C'], 30, catalog);
+    store.getState().startGame(['A', 'B', 'C'], 30, CATALOG);
     checkCards();
 
     for (let step = 0; step < 5000 && store.getState().phase !== 'GAME_OVER'; step++) {
