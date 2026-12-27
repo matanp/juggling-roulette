@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanName, GOAL_PRESETS, isNameTaken, MAX_GOAL, parseGoal } from './setup';
+import { cleanName, GOAL_PRESETS, isNameTaken, MAX_GOAL, parseGoal, startBlocker } from './setup';
 
 describe('parseGoal', () => {
   it('accepts whole numbers from 1 to the maximum', () => {
@@ -28,5 +28,22 @@ describe('player names', () => {
   it('spots a name already in the game, whatever the case or spacing', () => {
     expect(isNameTaken(' mary  ANN', ['Sam', 'Mary Ann'])).toBe(true);
     expect(isNameTaken('Mary', ['Sam', 'Mary Ann'])).toBe(false);
+  });
+});
+
+describe('startBlocker', () => {
+  it('lets the game start with one player and a valid goal', () => {
+    expect(startBlocker('', ['Sam'], 10)).toBeNull();
+    expect(startBlocker('  ', ['Sam'], 10)).toBeNull();
+  });
+
+  it('blocks with no players, or without a valid goal', () => {
+    expect(startBlocker('', [], 10)).toMatch(/at least one player/);
+    expect(startBlocker('', ['Sam'], null)).toMatch(/goal/);
+  });
+
+  it('blocks while a typed name has not been added', () => {
+    expect(startBlocker(' Jo ', ['Sam'], 10)).toBe('Add Jo or clear the name first.');
+    expect(startBlocker('sam', ['Sam'], 10)).toBe('Change or clear the name first.');
   });
 });

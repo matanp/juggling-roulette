@@ -10,6 +10,7 @@ import {
   MAX_GOAL,
   MAX_NAME_LENGTH,
   parseGoal,
+  startBlocker,
 } from '../../lib/setup';
 
 export default function SetupScreen() {
@@ -23,13 +24,7 @@ export default function SetupScreen() {
   const typedName = cleanName(nameText);
   const nameTaken = isNameTaken(typedName, players);
   const goal = goalChoice === 'custom' ? parseGoal(customGoalText) : goalChoice;
-
-  // What still stops the game from starting, if anything
-  let blocker: string | null = null;
-  if (nameTaken) blocker = 'Change or clear the name first.';
-  else if (typedName !== '') blocker = `Add ${typedName} or clear the name first.`;
-  else if (players.length === 0) blocker = 'Add at least one player.';
-  else if (goal === null) blocker = `Enter a goal from 1 to ${MAX_GOAL}.`;
+  const blocker = startBlocker(nameText, players, goal);
 
   function addPlayer(event: FormEvent) {
     event.preventDefault();

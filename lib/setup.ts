@@ -26,3 +26,20 @@ export function isNameTaken(name: string, players: string[]): boolean {
   const wanted = cleanName(name).toLowerCase();
   return players.some((player) => player.toLowerCase() === wanted);
 }
+
+/**
+ * What still stops the game from starting, as a hint for the player, or null if it can start.
+ * A name typed but not added counts, so that nobody is left out by accident.
+ */
+export function startBlocker(
+  nameText: string,
+  players: string[],
+  goal: number | null,
+): string | null {
+  const typedName = cleanName(nameText);
+  if (isNameTaken(typedName, players)) return 'Change or clear the name first.';
+  if (typedName !== '') return `Add ${typedName} or clear the name first.`;
+  if (players.length === 0) return 'Add at least one player.';
+  if (goal === null) return `Enter a goal from 1 to ${MAX_GOAL}.`;
+  return null;
+}
