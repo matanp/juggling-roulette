@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { joinNames } from './joinNames';
+import UndoButton from './UndoButton';
 import { useDoubleTapGuard } from './useDoubleTapGuard';
 
 interface Props {
@@ -44,6 +45,8 @@ export default function EndgameDialog({ name, goal, stillToPlay, turnsLeft, onCl
         >
           Got it
         </button>
+        {/* The dialog covers the usual one, and the success may have been a slip */}
+        <UndoButton />
       </div>
     </dialog>
   );

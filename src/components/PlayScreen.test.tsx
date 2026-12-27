@@ -7,12 +7,15 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CardType, RouletteCard } from '../../lib/cards';
 import { useGameStore } from '../../lib/gameState';
+import Home from '../app/page';
 import AttemptActions from './AttemptActions';
 import DrawActions from './DrawActions';
 import EndgameDialog from './EndgameDialog';
 import GameOverScreen from './GameOverScreen';
 import NextTurn from './NextTurn';
 import PlayScreen from './PlayScreen';
+import ResultActions from './ResultActions';
+import SetupScreen from './SetupScreen';
 import UndoButton from './UndoButton';
 
 // Node has no usable localStorage, and the store looks it up as it is imported
@@ -22,10 +25,22 @@ vi.hoisted(() => {
 
 // Rendering to HTML never runs effects, so keep them for a test to run
 const effects = vi.hoisted(() => [] as (() => void)[]);
-vi.mock('react', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('react')>()),
-  useEffect: (effect: () => void) => void effects.push(effect),
-}));
+// Nor does it render again, so a test can hold a component's state between renders
+const held = vi.hoisted(() => ({ state: null as unknown[] | null, next: 0 }));
+vi.mock('react', async (importOriginal) => {
+  const react = await importOriginal<typeof import('react')>();
+  return {
+    ...react,
+    useEffect: (effect: () => void) => void effects.push(effect),
+    useState: (initial: unknown) => {
+      const { state } = held;
+      if (state === null) return react.useState(initial);
+      const index = held.next++;
+      if (index === state.length) state.push(initial);
+      return [state[index], (value: unknown) => void (state[index] = value)];
+    },
+  };
+});
 
 /** One type's cards, drawn in this order. A trailing "+" marks a combo card. */
 function pile(type: CardType, ...names: string[]): RouletteCard[] {
@@ -136,6 +151,20 @@ function elementsOf(render: () => ReactNode): AnyElement[] {
     );
   return walk(output);
 }
+
+/** Renders a component again and again, keeping its state. Each render starts with no effects. */
+function rerenderer(render: () => ReactNode) {
+  held.state = [];
+  return () => {
+    effects.length = 0;
+    held.next = 0;
+    return elementsOf(render);
+  };
+}
+
+afterEach(() => {
+  held.state = null;
+});
 
 describe('pressing the buttons', () => {
   const buttons = (onDraw: (type: CardType) => void, onStop: () => void) =>
@@ -337,6 +366,21 @@ describe('next turn', () => {
     return { button, stop: () => cleanups.forEach((cleanup) => cleanup?.()) };
   }
 
+  it('counts down, then moves on once', () => {
+    const onNext = vi.fn();
+    const render = rerenderer(() => NextTurn({ nextName: 'Ben', onNext }));
+    for (let seconds = 10; seconds > 0; seconds--) {
+      const button = render().find((element) => element.type === 'button')!;
+      expect(renderToStaticMarkup(button)).toContain(`Next Turn (${seconds})`);
+      expect(onNext).not.toHaveBeenCalled();
+      const cleanups = effects.map((effect) => effect() as (() => void) | undefined);
+      vi.advanceTimersByTime(1000);
+      cleanups.forEach((cleanup) => cleanup?.());
+    }
+    vi.advanceTimersByTime(60_000);
+    expect(onNext).toHaveBeenCalledTimes(1);
+  });
+
   it('leaves no timer behind once it is off screen', () => {
     const { stop } = showNextTurn(vi.fn());
     expect(vi.getTimerCount()).toBe(1);
@@ -366,6 +410,8 @@ describe('reaching the goal', () => {
     expect(shown).toContain('Still to play this round: Ben and Cleo.');
     expect(shown).toContain('5 turns left in the game');
     expect(turnButtons()).toEqual(['Got it']);
+    // One in the dialog, which covers the other
+    expect(html().match(/>Undo</g)).toHaveLength(2);
   });
 
   it('says the round is over when the last player reached it', () => {
@@ -394,6 +440,39 @@ describe('reaching the goal', () => {
     expect(turnButtons()).toEqual(['Final Scores (10)']);
   });
 
+  it('opens over the screen, and also closes with Escape', () => {
+    const onClose = vi.fn();
+    effects.length = 0;
+    const dialog = elementsOf(() =>
+      EndgameDialog({ name: 'Ana', goal: 1, stillToPlay: [], turnsLeft: 1, onClose }),
+    ).find((element) => element.type === 'dialog')!;
+    const showModal = vi.fn();
+    dialog.props.ref.current = { open: false, showModal };
+    effects.forEach((effect) => effect());
+    expect(showModal).toHaveBeenCalledTimes(1);
+    // The browser closes the dialog on Escape, then calls this
+    dialog.props.onClose();
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives way to the next turn once closed', () => {
+    const render = rerenderer(() =>
+      ResultActions({
+        name: 'Ana',
+        goal: 1,
+        reachedGoal: true,
+        stillToPlay: [],
+        nextName: 'Ana',
+        turnsLeft: 1,
+        onNext: vi.fn(),
+      }),
+    );
+    const [dialog] = render();
+    expect(dialog.type).toBe(EndgameDialog);
+    dialog.props.onClose();
+    expect(render().map((element) => element.type)).toEqual([NextTurn]);
+  });
+
   it('closes on a tap, but not on the double tap that opened it', () => {
     const onClose = vi.fn();
     effects.length = 0;
@@ -411,6 +490,18 @@ describe('reaching the goal', () => {
 
 describe('undo button', () => {
   const undoButton = () => elementsOf(() => UndoButton())[0];
+
+  it('is on screen in every phase of a game', () => {
+    start(['Ana'], ONE_OF_EACH);
+    setGoal(1);
+    expect(html()).toContain('>Undo<');
+    draw('TRICK');
+    useGameStore.getState().stopAndAttempt();
+    expect(html()).toContain('>Undo<');
+    useGameStore.getState().resolveAttempt(false);
+    expect(html()).toContain('>Undo<');
+    expect(html(<GameOverScreen />)).toContain('>Undo<');
+  });
 
   it('is disabled without history, and takes back one action per double tap', () => {
     start(['Ana'], ONE_OF_EACH);
@@ -457,5 +548,22 @@ describe('game over', () => {
     expect(useGameStore.getState().phase).toBe('GAME_OVER');
     newGame.props.onClick({ timeStamp: shownAt + 1000 });
     expect(useGameStore.getState().phase).toBe('SETUP');
+  });
+});
+
+describe('page', () => {
+  it('shows the screen for the phase', () => {
+    const screen = () => {
+      held.state = [true]; // The saved game has loaded
+      held.next = 0;
+      return elementsOf(() => Home())[0].type;
+    };
+    useGameStore.getState().resetGame();
+    expect(screen()).toBe(SetupScreen);
+    start(['Ana'], ONE_OF_EACH);
+    setGoal(1);
+    expect(screen()).toBe(PlayScreen);
+    playTurns(true, false);
+    expect(screen()).toBe(GameOverScreen);
   });
 });

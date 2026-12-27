@@ -49,7 +49,7 @@ export default function PlayScreen() {
       >
         {resultText ?? `${currentName}'s turn`}
       </h1>
-      {endgame !== null && (
+      {endgame !== null && result === null && (
         <p className="text-center text-sm font-semibold">
           {endgame.stage === 'FINISHING_ROUND'
             ? 'Goal reached. One final round comes after this one.'
