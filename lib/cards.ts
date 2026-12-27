@@ -78,7 +78,7 @@ export function getCards(): RouletteCard[] {
     { id: 'w2', name: 'The group claps a beat, throw to it', type: 'WEIRD', combo: true },
     { id: 'w3', name: 'Balance something on your head', type: 'WEIRD', combo: true },
     { id: 'w4', name: 'Swap a ball for a shoe', type: 'WEIRD', combo: false },
-    { id: 'w5', name: 'Swap a ball for something the group picks', type: 'WEIRD', combo: false },
+    { id: 'w5', name: 'Swap a ball for something soft the group picks', type: 'WEIRD', combo: false },
     { id: 'w6', name: 'Sing "Happy Birthday"', type: 'WEIRD', combo: false },
     { id: 'w7', name: 'Say the alphabet backwards', type: 'WEIRD', combo: false },
     { id: 'w8', name: 'Commentate like a sports announcer', type: 'WEIRD', combo: false },
