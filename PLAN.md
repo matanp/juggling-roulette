@@ -4,7 +4,7 @@
 
 | Layer | Status | Details |
 |---|---|---|
-| **Card catalog** | ✅ Done | `lib/cards.ts` — a plain list of cards (`type`, `combo`, `name`) |
+| **Card catalog** | ⚠️ Partial | `lib/cards.ts` — a plain list of cards (`type`, `combo`, `name`). The current cards are samples |
 | **Styling** | ✅ Done | Tailwind + DaisyUI |
 | **Game logic** | ❌ Nothing | No game state, no phase management |
 | **Game pages** | ❌ Nothing | Page is still the Next.js default template |

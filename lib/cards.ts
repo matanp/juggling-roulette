@@ -2,7 +2,7 @@
  * Card catalog.
  *
  * Cards live in this file: a plain data file, with no database, fetch or I/O.
- * To change the cards, edit the list in getCards().
+ * To change the cards, edit the list in getCards(). The current cards are samples.
  */
 
 export type CardType = 'TRICK' | 'STYLE' | 'FINISH' | 'WEIRD';
