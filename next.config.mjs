@@ -1,10 +1,10 @@
 import { networkInterfaces } from 'node:os';
 
-// Lets a phone on the same network use `next dev`. These are this machine's exact addresses,
+// Lets a phone on the same network, or 127.0.0.1, use `next dev`. These are this machine's exact addresses,
 // because a wildcard such as 192.168.*.* would also match public hostnames.
 const ownAddresses = Object.values(networkInterfaces())
   .flat()
-  .filter((address) => address.family === 'IPv4' && !address.internal)
+  .filter((address) => address.family === 'IPv4')
   .map((address) => address.address);
 
 /** @type {import('next').NextConfig} */
