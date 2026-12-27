@@ -6,12 +6,16 @@ The rules are in `rules.md`. The game runs on one shared device and keeps its st
 
 ## Running it
 
+Needs Node 20.19+, 22.13+ or 24+.
+
 ```bash
 npm install
 npm run dev -- --port 4340
 ```
 
 Then open <http://localhost:4340>. The command fails if the port is taken.
+
+To play on a phone on the same network, open the Network address it prints.
 
 ## Tests
 
