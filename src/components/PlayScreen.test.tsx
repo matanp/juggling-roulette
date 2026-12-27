@@ -2,10 +2,12 @@
  * Renders the play screen to HTML after driving the real store, with fixed cards.
  */
 
+import { Children, isValidElement, ReactElement, ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CardType, RouletteCard } from '../../lib/cards';
 import { useGameStore } from '../../lib/gameState';
+import DrawActions from './DrawActions';
 import PlayScreen from './PlayScreen';
 
 // Node has no usable localStorage, and the store looks it up as it is imported
@@ -59,6 +61,11 @@ const ONE_OF_EACH = [
   ...pile('WEIRD', 'dub'),
 ];
 
+afterEach(() => {
+  // Not unstubAllGlobals(): the store still needs its localStorage
+  Reflect.deleteProperty(globalThis, 'window');
+});
+
 describe('drawing buttons', () => {
   it('offers only a Trick card first, with nothing to stop yet', () => {
     start(['Ana'], ONE_OF_EACH);
@@ -68,25 +75,25 @@ describe('drawing buttons', () => {
   it('offers the next type and the points at stake after each card', () => {
     start(['Ana'], ONE_OF_EACH);
     draw('TRICK');
-    expect(turnButtons()).toEqual(['Draw Style', 'Stop & Attempt for 1 point']);
+    expect(turnButtons()).toEqual(['Stop & Attempt for 1 point', 'Draw Style']);
     draw('STYLE');
-    expect(turnButtons()).toEqual(['Draw Finish', 'Stop & Attempt for 2 points']);
+    expect(turnButtons()).toEqual(['Stop & Attempt for 2 points', 'Draw Finish']);
     draw('FINISH');
-    expect(turnButtons()).toEqual(['Draw Weird', 'Stop & Attempt for 3 points']);
+    expect(turnButtons()).toEqual(['Stop & Attempt for 3 points', 'Draw Weird']);
   });
 
   it('also offers the same type again, only straight after a combo card', () => {
     start(['Ana'], [...pile('TRICK', 't1+', 't2'), ...pile('STYLE', 's1')]);
     draw('TRICK');
-    expect(turnButtons()).toEqual(['Draw another Trick', 'Draw Style', 'Stop & Attempt for 1 point']);
+    expect(turnButtons()).toEqual(['Stop & Attempt for 1 point', 'Draw another Trick', 'Draw Style']);
     draw('TRICK');
-    expect(turnButtons()).toEqual(['Draw Style', 'Stop & Attempt for 2 points']);
+    expect(turnButtons()).toEqual(['Stop & Attempt for 2 points', 'Draw Style']);
   });
 
   it('leaves out a type that has run out', () => {
     start(['Ana'], [...pile('TRICK', 't1+'), ...pile('STYLE', 's1')]);
     draw('TRICK');
-    expect(turnButtons()).toEqual(['Draw Style', 'Stop & Attempt for 1 point']);
+    expect(turnButtons()).toEqual(['Stop & Attempt for 1 point', 'Draw Style']);
   });
 
   it('go away once the attempt starts, and the scores and trick stay', () => {
@@ -96,6 +103,78 @@ describe('drawing buttons', () => {
     expect(turnButtons()).toEqual([]);
     expect(text(html())).toContain('Ben');
     expect(html()).toMatch(/<ol aria-label="Trick"><li[^>]*>.*tee/);
+  });
+});
+
+/** Every element a component returns, so that a test can use its handlers without a DOM. */
+function elementsOf(render: () => ReactNode): ReactElement[] {
+  let output: ReactNode;
+  function Capture() {
+    output = render();
+    return null;
+  }
+  Object.assign(useGameStore.getInitialState(), useGameStore.getState());
+  renderToStaticMarkup(<Capture />);
+  const walk = (node: ReactNode): ReactElement[] =>
+    Children.toArray(node).flatMap((child) =>
+      isValidElement<{ children?: ReactNode }>(child) ? [child, ...walk(child.props.children)] : [],
+    );
+  return walk(output);
+}
+
+describe('pressing the buttons', () => {
+  const buttons = (onDraw: (type: CardType) => void, onStop: () => void) =>
+    elementsOf(() =>
+      DrawActions({ types: ['TRICK', 'STYLE'], lastType: 'TRICK', points: 1, onDraw, onStop }),
+    ).filter((element) => element.type === 'button');
+
+  it('draws the type on the button, or stops', () => {
+    const onDraw = vi.fn();
+    const onStop = vi.fn();
+    const [stop, drawTrick, drawStyle] = buttons(onDraw, onStop);
+    drawTrick.props.onClick({ timeStamp: 1000 });
+    expect(onDraw.mock.calls).toEqual([['TRICK']]);
+    drawStyle.props.onClick({ timeStamp: 2000 });
+    expect(onDraw.mock.calls).toEqual([['TRICK'], ['STYLE']]);
+    expect(onStop).not.toHaveBeenCalled();
+    stop.props.onClick({ timeStamp: 3000 });
+    expect(onStop).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores the second tap of a double tap, on any of the buttons', () => {
+    const onDraw = vi.fn();
+    const onStop = vi.fn();
+    const [stop, drawTrick, drawStyle] = buttons(onDraw, onStop);
+    drawTrick.props.onClick({ timeStamp: 1000 });
+    drawStyle.props.onClick({ timeStamp: 1150 });
+    stop.props.onClick({ timeStamp: 1300 });
+    expect(onDraw.mock.calls).toEqual([['TRICK']]);
+    expect(onStop).not.toHaveBeenCalled();
+  });
+
+  it('builds the trick in the store and moves to the attempt', () => {
+    start(['Ana'], ONE_OF_EACH);
+    const actions = () =>
+      elementsOf(() => PlayScreen()).find((element) => element.type === DrawActions)!.props;
+    actions().onDraw('TRICK');
+    actions().onDraw('STYLE');
+    expect(useGameStore.getState().trick.map((card) => card.name)).toEqual(['tee', 'ess']);
+    actions().onStop();
+    expect(useGameStore.getState()).toMatchObject({ phase: 'ATTEMPT', attemptsRemaining: 2 });
+  });
+
+  it('ends the game only after a yes', () => {
+    start(['Ana'], ONE_OF_EACH);
+    const confirm = vi.fn(() => false);
+    vi.stubGlobal('window', { confirm });
+    const endGame = elementsOf(() => PlayScreen()).find(
+      (element) => element.props.children === 'End game',
+    )!;
+    endGame.props.onClick();
+    expect(useGameStore.getState().phase).toBe('DRAW');
+    confirm.mockReturnValue(true);
+    endGame.props.onClick();
+    expect(useGameStore.getState().phase).toBe('SETUP');
   });
 });
 

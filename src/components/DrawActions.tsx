@@ -1,4 +1,4 @@
-import { MouseEvent, useRef } from 'react';
+import { MouseEvent, useEffect, useRef } from 'react';
 import { CardType } from '../../lib/cards';
 import { TYPE_STYLES } from './cardTypes';
 
@@ -18,6 +18,10 @@ interface Props {
 
 export default function DrawActions({ types, lastType, points, onDraw, onStop }: Props) {
   const lastPress = useRef(-Infinity);
+  // The tap that brought these buttons on screen counts as a press. Same clock as event.timeStamp.
+  useEffect(() => {
+    lastPress.current = performance.now();
+  }, []);
 
   function press(event: MouseEvent, action: () => void) {
     if (event.timeStamp - lastPress.current < DOUBLE_TAP_MS) return;
@@ -27,23 +31,24 @@ export default function DrawActions({ types, lastType, points, onDraw, onStop }:
 
   return (
     <div className="flex flex-col gap-2">
+      {/* Above the draw buttons, so that they stay put when this appears */}
+      {lastType !== undefined && (
+        <button type="button" className="btn btn-primary" onClick={(event) => press(event, onStop)}>
+          Stop &amp; Attempt for {points} {points === 1 ? 'point' : 'points'}
+        </button>
+      )}
       <div className="flex gap-2">
         {types.map((type) => (
           <button
             key={type}
             type="button"
-            className={`btn min-w-0 flex-1 px-2 ${TYPE_STYLES[type].solid}`}
+            className={`btn min-w-0 flex-1 px-2 ${TYPE_STYLES[type].solid} ${TYPE_STYLES[type].hover}`}
             onClick={(event) => press(event, () => onDraw(type))}
           >
             {type === lastType ? 'Draw another' : 'Draw'} {TYPE_STYLES[type].label}
           </button>
         ))}
       </div>
-      {lastType !== undefined && (
-        <button type="button" className="btn btn-primary" onClick={(event) => press(event, onStop)}>
-          Stop &amp; Attempt for {points} {points === 1 ? 'point' : 'points'}
-        </button>
-      )}
     </div>
   );
 }
