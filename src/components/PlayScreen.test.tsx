@@ -113,8 +113,11 @@ describe('drawing buttons', () => {
   });
 });
 
+// React types props as unknown; the tests know which handlers they call
+type AnyElement = ReactElement<any>;
+
 /** Every element a component returns, so that a test can use its handlers without a DOM. */
-function elementsOf(render: () => ReactNode): ReactElement[] {
+function elementsOf(render: () => ReactNode): AnyElement[] {
   let output: ReactNode;
   function Capture() {
     output = render();
@@ -122,7 +125,7 @@ function elementsOf(render: () => ReactNode): ReactElement[] {
   }
   Object.assign(useGameStore.getInitialState(), useGameStore.getState());
   renderToStaticMarkup(<Capture />);
-  const walk = (node: ReactNode): ReactElement[] =>
+  const walk = (node: ReactNode): AnyElement[] =>
     Children.toArray(node).flatMap((child) =>
       isValidElement<{ children?: ReactNode }>(child) ? [child, ...walk(child.props.children)] : [],
     );
