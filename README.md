@@ -6,6 +6,8 @@ The rules are in `rules.md`. The game runs on one shared device and keeps its st
 
 ## Running it
 
+Needs Node 20.19+, 22.13+ or 24+.
+
 ```bash
 npm install
 npm run dev -- --port 4340
