@@ -216,6 +216,12 @@ export const useGameStore = create<GameStateStore>()(
         // Snapshot before the attempt for undo
         const newPast = [...state.past, takeSnapshot(state)].slice(-10);
 
+        // A failure with attempts left keeps the turn going
+        if (!success && state.attemptsRemaining > 1) {
+          set({ attemptsRemaining: state.attemptsRemaining - 1, past: newPast });
+          return;
+        }
+
         const cardCount = state.trick.length;
         let points = 0;
         let newPlayers: Player[];
@@ -249,6 +255,7 @@ export const useGameStore = create<GameStateStore>()(
 
         set({
           players: newPlayers,
+          attemptsRemaining: 0,
           lastResult: turnResult,
           phase: 'RESULT',
           endgame: newEndgame,
@@ -260,6 +267,8 @@ export const useGameStore = create<GameStateStore>()(
       nextTurn: () => {
         const state = get();
         if (state.phase !== 'RESULT') return;
+
+        const newPast = [...state.past, takeSnapshot(state)].slice(-10);
 
         // Step 1: discard trick
         const newDecks = discardTrick(state.decks, state.trick);
@@ -286,6 +295,7 @@ export const useGameStore = create<GameStateStore>()(
               trick: [],
               attemptsRemaining: 0,
               phase: 'GAME_OVER',
+              past: newPast,
             });
             return;
           }
@@ -302,6 +312,7 @@ export const useGameStore = create<GameStateStore>()(
           round: newRound,
           endgame: newEndgame,
           phase: 'DRAW',
+          past: newPast,
         });
       },
 

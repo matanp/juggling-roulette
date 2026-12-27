@@ -53,7 +53,8 @@ export interface DrawResult {
 }
 
 /**
- * Draw one card of `type`.
+ * Draw one card of `type`. The card leaves the piles: it belongs to the trick
+ * until discardTrick() puts it in the discard.
  * If that type's draw pile is empty, its discard is shuffled in first.
  * If both are empty (every card of that type is in the current trick),
  * returns { card: null, decks, reshuffled: false } — the caller must not
@@ -76,13 +77,12 @@ export function drawCard(decks: Decks, type: CardType, rng: Rng): DrawResult {
   }
 
   const card = drawPile.pop()!;
-  const remainingDiscard = [...pile.discard];
 
   decksOut = {
     ...decksOut,
     [type]: {
       draw: drawPile,
-      discard: reshuffled ? [card, ...remainingDiscard] : [...pile.discard, card],
+      discard: reshuffled ? [] : [...pile.discard],
     },
   };
 
