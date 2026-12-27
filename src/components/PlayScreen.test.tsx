@@ -4,11 +4,16 @@
 
 import { Children, isValidElement, ReactElement, ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CardType, RouletteCard } from '../../lib/cards';
 import { useGameStore } from '../../lib/gameState';
+import AttemptActions from './AttemptActions';
 import DrawActions from './DrawActions';
+import EndgameDialog from './EndgameDialog';
+import GameOverScreen from './GameOverScreen';
+import NextTurn from './NextTurn';
 import PlayScreen from './PlayScreen';
+import UndoButton from './UndoButton';
 
 // Node has no usable localStorage, and the store looks it up as it is imported
 vi.hoisted(() => {
@@ -47,10 +52,10 @@ function start(players: string[], cards: RouletteCard[]) {
 const draw = (...types: CardType[]) =>
   types.forEach((type) => useGameStore.getState().draw(type));
 
-function html() {
+function html(screen = <PlayScreen />) {
   // Rendering to HTML reads the store's initial state, so copy the current one into it
   Object.assign(useGameStore.getInitialState(), useGameStore.getState());
-  return renderToStaticMarkup(<PlayScreen />);
+  return renderToStaticMarkup(screen);
 }
 
 const text = (markup: string) => markup.replace(/<[^>]*>/g, '').replace(/&amp;/g, '&');
@@ -58,7 +63,7 @@ const text = (markup: string) => markup.replace(/<[^>]*>/g, '').replace(/&amp;/g
 /** Labels of the buttons that play the turn. */
 const turnButtons = () =>
   Array.from(html().matchAll(/<button.*?<\/button>/g), ([button]) => text(button)).filter(
-    (label) => label !== 'End game',
+    (label) => label !== 'End game' && label !== 'Undo',
   );
 
 const ONE_OF_EACH = [
@@ -103,11 +108,11 @@ describe('drawing buttons', () => {
     expect(turnButtons()).toEqual(['Stop & Attempt for 1 point', 'Draw Style']);
   });
 
-  it('go away once the attempt starts, and the scores and trick stay', () => {
+  it('give way to the attempt buttons, and the scores and trick stay', () => {
     start(['Ana', 'Ben'], ONE_OF_EACH);
     draw('TRICK');
     useGameStore.getState().stopAndAttempt();
-    expect(turnButtons()).toEqual([]);
+    expect(turnButtons()).toEqual(['Failure', 'Success']);
     expect(text(html())).toContain('Ben');
     expect(html()).toMatch(/<ol aria-label="Trick"><li[^>]*>.*tee/);
   });
@@ -247,5 +252,207 @@ describe('scoreboard', () => {
     expect(rows.map(text)).toEqual(['Ana0', 'Ben7', 'Cleo14']);
     expect(rows.map((row) => row.includes('aria-current="true"'))).toEqual([false, true, false]);
     expect(text(markup)).toContain('Goal 25');
+  });
+});
+
+/** Plays one-card turns, one for each result given. */
+function playTurns(...results: boolean[]) {
+  for (const success of results) {
+    draw('TRICK');
+    useGameStore.getState().stopAndAttempt();
+    useGameStore.getState().resolveAttempt(success);
+    useGameStore.getState().nextTurn();
+  }
+}
+
+/** Plays a one-card turn, and stops at its result. */
+function playToResult(success: boolean) {
+  playTurns(success);
+  useGameStore.getState().undo();
+}
+
+const setGoal = (goal: number) => useGameStore.setState({ goal });
+
+describe('attempt', () => {
+  it('counts down the attempts, and the points stay the same', () => {
+    start(['Ana'], ONE_OF_EACH);
+    draw('TRICK', 'STYLE');
+    useGameStore.getState().stopAndAttempt();
+    expect(text(html())).toContain('2 attempts left for 2 points');
+    useGameStore.getState().resolveAttempt(false);
+    expect(text(html())).toContain('1 attempt left for 2 points');
+  });
+
+  it('ignores the tap that drew the last card, and the second tap of a double tap', () => {
+    const onResolve = vi.fn();
+    effects.length = 0;
+    const [failure, success] = elementsOf(() =>
+      AttemptActions({ attemptsRemaining: 4, points: 4, onResolve }),
+    ).filter((element) => element.type === 'button');
+    effects.forEach((effect) => effect());
+    const shownAt = performance.now();
+    failure.props.onClick({ timeStamp: shownAt + 100 });
+    success.props.onClick({ timeStamp: shownAt + 200 });
+    expect(onResolve).not.toHaveBeenCalled();
+    failure.props.onClick({ timeStamp: shownAt + 1000 });
+    failure.props.onClick({ timeStamp: shownAt + 1200 });
+    expect(onResolve.mock.calls).toEqual([[false]]);
+    success.props.onClick({ timeStamp: shownAt + 2000 });
+    expect(onResolve.mock.calls).toEqual([[false], [true]]);
+  });
+});
+
+describe('result', () => {
+  it('shows the points, who is next and the trick', () => {
+    start(['Ana', 'Ben'], ONE_OF_EACH);
+    playToResult(true);
+    expect(text(html())).toContain('Ana scores 1 point');
+    expect(text(html())).toContain('Ben is next.');
+    expect(html()).toMatch(/<ol aria-label="Trick"><li[^>]*>.*tee/);
+    expect(turnButtons()).toEqual(['Next Turn (10)']);
+  });
+
+  it('shows 0 points after a failure', () => {
+    start(['Ana'], ONE_OF_EACH);
+    playToResult(false);
+    expect(text(html())).toContain('Ana scores 0 points');
+    expect(text(html())).toContain('Ana is next.');
+  });
+});
+
+describe('next turn', () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  /** Renders the button and starts its countdown. */
+  function showNextTurn(onNext: () => void) {
+    effects.length = 0;
+    const [button] = elementsOf(() => NextTurn({ nextName: 'Ben', onNext })).filter(
+      (element) => element.type === 'button',
+    );
+    const cleanups = effects.map((effect) => effect() as (() => void) | undefined);
+    return { button, stop: () => cleanups.forEach((cleanup) => cleanup?.()) };
+  }
+
+  it('leaves no timer behind once it is off screen', () => {
+    const { stop } = showNextTurn(vi.fn());
+    expect(vi.getTimerCount()).toBe(1);
+    stop();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('ignores the second tap of a double tap', () => {
+    const onNext = vi.fn();
+    const { button } = showNextTurn(onNext);
+    const shownAt = performance.now();
+    button.props.onClick({ timeStamp: shownAt + 100 });
+    expect(onNext).not.toHaveBeenCalled();
+    button.props.onClick({ timeStamp: shownAt + 1000 });
+    button.props.onClick({ timeStamp: shownAt + 1100 });
+    expect(onNext).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('reaching the goal', () => {
+  it('says who still plays this round and how many turns are left, before the countdown', () => {
+    start(['Ana', 'Ben', 'Cleo'], ONE_OF_EACH);
+    setGoal(1);
+    playToResult(true);
+    const shown = text(html());
+    expect(shown).toContain('Ana reached the goal of 1!');
+    expect(shown).toContain('Still to play this round: Ben and Cleo.');
+    expect(shown).toContain('5 turns left in the game');
+    expect(turnButtons()).toEqual(['Got it']);
+  });
+
+  it('says the round is over when the last player reached it', () => {
+    start(['Ana', 'Ben', 'Cleo'], ONE_OF_EACH);
+    setGoal(1);
+    playTurns(false, false);
+    playToResult(true);
+    const shown = text(html());
+    expect(shown).toContain('Cleo reached the goal of 1!');
+    expect(shown).toContain('This round is over.');
+    expect(shown).toContain('3 turns left in the game');
+  });
+
+  it('is announced once, and the turns left stay on screen', () => {
+    start(['Ana', 'Ben'], ONE_OF_EACH);
+    setGoal(1);
+    playTurns(true);
+    expect(text(html())).toContain('One final round comes after this one.');
+    playToResult(true);
+    expect(text(html())).not.toContain('reached the goal of');
+    useGameStore.getState().nextTurn();
+    expect(text(html())).toContain('Final round: 1 more after this turn');
+    playTurns(true);
+    expect(text(html())).toContain('Final round: the last turn');
+    playToResult(true);
+    expect(turnButtons()).toEqual(['Final Scores (10)']);
+  });
+
+  it('closes on a tap, but not on the double tap that opened it', () => {
+    const onClose = vi.fn();
+    effects.length = 0;
+    const button = elementsOf(() =>
+      EndgameDialog({ name: 'Ana', goal: 1, stillToPlay: [], turnsLeft: 1, onClose }),
+    ).find((element) => element.type === 'button')!;
+    effects.forEach((effect) => effect());
+    const shownAt = performance.now();
+    button.props.onClick({ timeStamp: shownAt + 100 });
+    expect(onClose).not.toHaveBeenCalled();
+    button.props.onClick({ timeStamp: shownAt + 1000 });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('undo button', () => {
+  const undoButton = () => elementsOf(() => UndoButton())[0];
+
+  it('is disabled without history, and takes back one action per double tap', () => {
+    start(['Ana'], ONE_OF_EACH);
+    expect(undoButton().props.disabled).toBe(true);
+    draw('TRICK', 'STYLE');
+    const button = undoButton();
+    expect(button.props.disabled).toBe(false);
+    button.props.onClick({ timeStamp: 1000 });
+    button.props.onClick({ timeStamp: 1200 });
+    expect(useGameStore.getState().trick.map((card) => card.name)).toEqual(['tee']);
+  });
+});
+
+describe('game over', () => {
+  function finish(...finalRound: boolean[]) {
+    start(['Ana', 'Ben', 'Cleo'], ONE_OF_EACH);
+    setGoal(1);
+    playTurns(false, false, true, ...finalRound);
+    expect(useGameStore.getState().phase).toBe('GAME_OVER');
+  }
+
+  it('names the winner, and lists the scores from high to low', () => {
+    finish(false, true, true);
+    const markup = html(<GameOverScreen />);
+    expect(text(markup)).toContain('Cleo wins!');
+    const rows = Array.from(markup.matchAll(/<li.*?<\/li>/g), ([row]) => text(row));
+    expect(rows).toEqual(['CleoWinner2', 'Ben1', 'Ana0']);
+  });
+
+  it('names every winner on a tie', () => {
+    finish(true, true, false);
+    expect(text(html(<GameOverScreen />))).toContain('Ana, Ben, and Cleo share the win!');
+  });
+
+  it('starts again from setup, but not on the double tap that ended the game', () => {
+    finish(false, false, false);
+    effects.length = 0;
+    const newGame = elementsOf(() => GameOverScreen()).find(
+      (element) => element.props.children === 'New game',
+    )!;
+    effects.forEach((effect) => effect());
+    const shownAt = performance.now();
+    newGame.props.onClick({ timeStamp: shownAt + 100 });
+    expect(useGameStore.getState().phase).toBe('GAME_OVER');
+    newGame.props.onClick({ timeStamp: shownAt + 1000 });
+    expect(useGameStore.getState().phase).toBe('SETUP');
   });
 });

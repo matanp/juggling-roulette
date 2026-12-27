@@ -7,8 +7,8 @@
 | **Card catalog** | ⚠️ Partial | `lib/cards.ts` — a plain list of cards (`type`, `combo`, `name`). The current cards are a first draft |
 | **Styling** | ✅ Done | Tailwind + DaisyUI |
 | **Game logic** | ✅ Done | `lib/game.ts` and `lib/gameState.ts` |
-| **Game pages** | ⚠️ Partial | Setup, and the play screen up to starting an attempt. The attempt, result and game over are placeholders |
-| **Game components** | ⚠️ Partial | Setup, scoreboard, piles, trick, draw and stop. The attempt and end-of-game components don't exist |
+| **Game pages** | ✅ Done | Setup, play (draw, attempt and result) and game over |
+| **Game components** | ⚠️ Partial | Everything but the flip animation and card backs (Phase 5) |
 
 ---
 
