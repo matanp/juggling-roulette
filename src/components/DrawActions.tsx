@@ -1,9 +1,6 @@
-import { MouseEvent, useEffect, useRef } from 'react';
 import { CardType } from '../../lib/cards';
 import { TYPE_STYLES } from './cardTypes';
-
-/** A double tap must not also press the button that takes the first one's place. */
-const DOUBLE_TAP_MS = 400;
+import { useDoubleTapGuard } from './useDoubleTapGuard';
 
 interface Props {
   /** What can be drawn now, from availableTypes(). */
@@ -17,17 +14,7 @@ interface Props {
 }
 
 export default function DrawActions({ types, lastType, points, onDraw, onStop }: Props) {
-  const lastPress = useRef(-Infinity);
-  // The tap that brought these buttons on screen counts as a press. Same clock as event.timeStamp.
-  useEffect(() => {
-    lastPress.current = performance.now();
-  }, []);
-
-  function press(event: MouseEvent, action: () => void) {
-    if (event.timeStamp - lastPress.current < DOUBLE_TAP_MS) return;
-    lastPress.current = event.timeStamp;
-    action();
-  }
+  const press = useDoubleTapGuard();
 
   return (
     <div className="flex flex-col gap-2">

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useGameStore } from '../../lib/gameState';
+import GameOverScreen from '../components/GameOverScreen';
 import PlayScreen from '../components/PlayScreen';
 import SetupScreen from '../components/SetupScreen';
 
@@ -16,5 +17,7 @@ export default function Home() {
   }, []);
 
   if (!loaded) return <main className="p-4 text-center">Loading…</main>;
-  return phase === 'SETUP' ? <SetupScreen /> : <PlayScreen />;
+  if (phase === 'SETUP') return <SetupScreen />;
+  if (phase === 'GAME_OVER') return <GameOverScreen />;
+  return <PlayScreen />;
 }

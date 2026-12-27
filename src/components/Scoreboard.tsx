@@ -13,7 +13,7 @@ export default function Scoreboard({ players, currentPlayerId, goal }: Props) {
 
   return (
     <section aria-label="Scoreboard" className="flex flex-col gap-1">
-      <p className="text-sm">
+      <p className="flex h-8 items-center gap-1 text-sm">
         Goal <strong>{goal}</strong>
       </p>
       <ol className="grid max-h-[35dvh] grid-cols-2 gap-1 overflow-y-auto">

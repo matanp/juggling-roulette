@@ -171,6 +171,20 @@ export function hasReachedGoal(players: Player[], goal: number): boolean {
   return players.some((p) => p.score >= goal);
 }
 
+/**
+ * Turns left in the game after the current one, or null while nobody has reached the goal.
+ * Everyone finishes the round in which the goal was reached, then plays one final round.
+ */
+export function turnsLeftInGame(
+  endgame: Endgame | null,
+  turnOrder: string[],
+  currentPlayerId: string,
+): number | null {
+  if (endgame === null) return null;
+  const leftThisRound = turnOrder.length - 1 - turnOrder.indexOf(currentPlayerId);
+  return endgame.stage === 'FINISHING_ROUND' ? leftThisRound + turnOrder.length : leftThisRound;
+}
+
 // ---------------------------------------------------------------------------
 // Display helpers
 // ---------------------------------------------------------------------------
@@ -225,6 +239,11 @@ export type Decks = Record<CardType, Pile>;
 export interface Pile {
   draw: RouletteCard[];
   discard: RouletteCard[];
+}
+
+export interface Endgame {
+  triggeredBy: string;
+  stage: 'FINISHING_ROUND' | 'FINAL_ROUND';
 }
 
 export interface Player {

@@ -17,16 +17,12 @@ import {
   hasReachedGoal,
   Player,
   Decks,
+  Endgame,
 } from './game';
 
 // ---- State shape (per Phase 1, §3.2) ----
 
 export type Phase = 'SETUP' | 'DRAW' | 'ATTEMPT' | 'RESULT' | 'GAME_OVER';
-
-export interface Endgame {
-  triggeredBy: string;
-  stage: 'FINISHING_ROUND' | 'FINAL_ROUND';
-}
 
 export interface TurnResult {
   playerId: string;

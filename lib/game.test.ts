@@ -22,6 +22,7 @@ import {
   hasReachedGoal,
   groupByType,
   getWinners,
+  turnsLeftInGame,
   shuffle,
   Decks,
   Player,
@@ -394,5 +395,20 @@ describe('Helper functions', () => {
   it('getWinners handles single player', () => {
     const players: Player[] = [{ id: 'p1', name: 'A', score: 50 }];
     expect(getWinners(players)).toEqual(['p1']);
+  });
+});
+
+describe('turnsLeftInGame', () => {
+  const order = ['a', 'b', 'c'];
+
+  it('is null until someone reaches the goal', () => {
+    expect(turnsLeftInGame(null, order, 'a')).toBeNull();
+  });
+
+  it('counts the rest of this round and a final round, then only the final round', () => {
+    const left = (stage: 'FINISHING_ROUND' | 'FINAL_ROUND') =>
+      order.map((id) => turnsLeftInGame({ triggeredBy: 'a', stage }, order, id));
+    expect(left('FINISHING_ROUND')).toEqual([5, 4, 3]);
+    expect(left('FINAL_ROUND')).toEqual([2, 1, 0]);
   });
 });
