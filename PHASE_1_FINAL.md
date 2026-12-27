@@ -230,7 +230,7 @@ Scoring happens **once per turn**, at the transition into `RESULT` — never per
 ```typescript
 startGame(names: string[], goal: number, cards: RouletteCard[]): void
 ```
-Builds players (`crypto.randomUUID()` ids, score 0), sets `turnOrder` to entry order, `round = 1`, `buildDecks(cards, Math.random)`, `phase = 'DRAW'`, clears `endgame`/`past`. Rejects <1 player, a goal ≤ 0, or a catalog with zero TRICK cards.
+Builds players (ids `player-1`, `player-2`… in entry order, score 0), sets `turnOrder` to entry order, `round = 1`, `buildDecks(cards, Math.random)`, `phase = 'DRAW'`, clears `endgame`/`past`. Rejects <1 player, a goal ≤ 0, or a catalog with zero TRICK cards.
 
 ```typescript
 draw(type: CardType): void

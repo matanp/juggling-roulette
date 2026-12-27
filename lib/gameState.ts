@@ -139,8 +139,10 @@ export const useGameStore = create<GameStateStore>()(
           throw new Error('Catalog must contain at least one TRICK card');
         }
 
-        const players: Player[] = names.map((name) => ({
-          id: crypto.randomUUID(),
+        const players: Player[] = names.map((name, index) => ({
+          // Unique within the game, which is all that's needed. crypto.randomUUID()
+          // would fail on a phone opening the game over plain HTTP.
+          id: `player-${index + 1}`,
           name,
           score: 0,
         }));
@@ -370,12 +372,8 @@ export const useGameStore = create<GameStateStore>()(
         endgame: s.endgame,
       }),
       storage: createJSONStorage(() => localStorage),
+      // The page calls rehydrate() after it mounts, to avoid an SSR mismatch
       skipHydration: true,
     },
   ),
 );
-
-// Hydrate on mount to avoid SSR mismatch
-if (typeof window !== 'undefined') {
-  useGameStore.persist.rehydrate();
-}
