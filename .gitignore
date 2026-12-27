@@ -36,5 +36,8 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
+# written by `next dev` along with its security-update reminders
+/AGENTS.md
+
 # tickets: their own git repo
 .scratch
