@@ -1,7 +1,7 @@
 # Juggling Roulette
 
 - `rules.md` holds the game rules. `PLAN.md`, `PHASE_1_FINAL.md` and `UI-UX-DESIGN.md` hold the design.
-- The game is local-only on one shared device. Supabase, Prisma and sign-in are being dropped and cards live in a file, so ignore the parts of those docs that load cards from a database.
+- The game is local-only on one shared device. Cards live in `lib/cards.ts`.
 
 ## Issue tracker
 

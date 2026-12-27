@@ -10,10 +10,10 @@ Reconciled against `rules.md` (which now states the four-pile model explicitly).
 
 | Decision | Choice | Why |
 |---|---|---|
-| **Where the game runs** | **Local only, one device**, passed around the circle | Everyone is standing in the same room juggling. No lobby, no sync, no auth on the game path. |
+| **Where the game runs** | **Local only, one device**, passed around the circle | Everyone is standing in the same room juggling. No lobby, no sync, no sign-in. |
 | **Persistence** | `localStorage` via `zustand/middleware` `persist` | Survives an accidental refresh or backgrounded tab mid-game. Nothing else needs to survive. |
-| **Role of the DB** | *Not in phase 1.* Card catalog wired in via `startGame` parameter in Phase 2. |
-| **Cards → game** | **Snapshotted at `startGame`** | Cards are copied into the decks once. An admin adding or deleting a card mid-game cannot mutate a running game. |
+| **Card catalog** | **A file, `lib/cards.ts`** | There is no database. `startGame` takes the cards as a parameter. |
+| **Cards → game** | **Snapshotted at `startGame`** | Cards are copied into the decks once. Editing the card list cannot mutate a saved game. |
 | **State transitions** | Synchronous, pure | No `async` anywhere in `game.ts` or the store actions. |
 
 ---
@@ -22,18 +22,18 @@ Reconciled against `rules.md` (which now states the four-pile model explicitly).
 
 ```
 lib/
-  cards.ts       // sync: returns RouletteCard[] (seeded or empty in phase 1; wired in phase 2).
+  cards.ts       // sync: the card catalog. getCards() returns RouletteCard[].
   game.ts        // pure functions. No React, no Zustand, no I/O, no Math.random.
   gameState.ts   // Zustand store: holds state, calls game.ts, persists, handles undo.
 ```
 
-The dependency arrow only points one way: `gameState.ts → game.ts`. `game.ts` imports nothing from the app. `cards.ts` is a plain data file, not a fetch layer.
+The dependency arrow only points one way: `gameState.ts → game.ts`. `game.ts` imports nothing from the app. `cards.ts` is a plain data file.
 
 ---
 
 ## 2. Types
 
-Card type is a **string union matching the Prisma `CardType` enum**, not a numeric enum — the values cross the DB boundary and get serialized into `localStorage`, and numeric enums reverse-map into junk keys.
+Card type is a **string union**, not a numeric enum — the values get serialized into `localStorage`, and numeric enums reverse-map into junk keys.
 
 ```typescript
 export type CardType = 'TRICK' | 'STYLE' | 'FINISH' | 'WEIRD';
@@ -68,7 +68,7 @@ export type Decks = Record<CardType, Pile>;
 
 ### 3.0 Phase boundary (sync cards)
 
-`startGame(names, goal, cards)` receives `cards` as a plain array — no async, no Prisma import, no fetch. Phase 2 wires the fetch; Phase 1 passes `RouletteCard[]` directly.
+`startGame(names, goal, cards)` receives `cards` as a plain array — no async, no fetch. The caller passes `getCards()`; tests pass their own `RouletteCard[]`.
 
 ### 3.1 The trick is one flat array
 
