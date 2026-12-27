@@ -25,13 +25,33 @@ vi.hoisted(() => {
 
 // Rendering to HTML never runs effects, so keep them for a test to run
 const effects = vi.hoisted(() => [] as (() => void)[]);
-// Nor does it render again, so a test can hold a component's state between renders
-const held = vi.hoisted(() => ({ state: null as unknown[] | null, next: 0 }));
+// Nor does it render again, so a test can hold a component's state and effects between renders
+interface HeldEffect {
+  deps?: unknown[];
+  cleanup?: void | (() => void);
+}
+const held = vi.hoisted(() => ({
+  state: null as unknown[] | null,
+  next: 0,
+  effects: [] as HeldEffect[],
+  nextEffect: 0,
+}));
 vi.mock('react', async (importOriginal) => {
   const react = await importOriginal<typeof import('react')>();
   return {
     ...react,
-    useEffect: (effect: () => void) => void effects.push(effect),
+    useEffect: (effect: () => void | (() => void), deps?: unknown[]) => {
+      if (held.state === null) return void effects.push(effect);
+      // As in React: only when a dependency changed, and after the last run's cleanup
+      const index = held.nextEffect++;
+      const last = held.effects[index];
+      if (last && deps?.every((dep, i) => Object.is(dep, last.deps?.[i]))) return;
+      const current: HeldEffect = (held.effects[index] = { deps });
+      effects.push(() => {
+        last?.cleanup?.();
+        current.cleanup = effect();
+      });
+    },
     useState: (initial: unknown) => {
       const { state } = held;
       if (state === null) return react.useState(initial);
@@ -152,12 +172,14 @@ function elementsOf(render: () => ReactNode): AnyElement[] {
   return walk(output);
 }
 
-/** Renders a component again and again, keeping its state. Each render starts with no effects. */
+/** Renders a component again and again, keeping its state. `effects` then holds what that render must run. */
 function rerenderer(render: () => ReactNode) {
   held.state = [];
+  held.effects = [];
   return () => {
     effects.length = 0;
     held.next = 0;
+    held.nextEffect = 0;
     return elementsOf(render);
   };
 }
@@ -217,6 +239,20 @@ describe('pressing the buttons', () => {
     expect(useGameStore.getState().trick.map((card) => card.name)).toEqual(['tee', 'ess']);
     actions().onStop();
     expect(useGameStore.getState()).toMatchObject({ phase: 'ATTEMPT', attemptsRemaining: 2 });
+  });
+
+  it('scores the attempt in the store and moves to the next player', () => {
+    start(['Ana', 'Ben'], ONE_OF_EACH);
+    draw('TRICK', 'STYLE');
+    useGameStore.getState().stopAndAttempt();
+    const propsOf = (type: unknown) =>
+      elementsOf(() => PlayScreen()).find((element) => element.type === type)!.props;
+    propsOf(AttemptActions).onResolve(false);
+    expect(useGameStore.getState()).toMatchObject({ phase: 'ATTEMPT', attemptsRemaining: 1 });
+    propsOf(AttemptActions).onResolve(true);
+    expect(useGameStore.getState()).toMatchObject({ phase: 'RESULT', lastResult: { points: 2 } });
+    propsOf(ResultActions).onNext();
+    expect(useGameStore.getState()).toMatchObject({ phase: 'DRAW', currentPlayerId: 'player-2' });
   });
 
   it('ends the game only after a yes', () => {
@@ -373,9 +409,8 @@ describe('next turn', () => {
       const button = render().find((element) => element.type === 'button')!;
       expect(renderToStaticMarkup(button)).toContain(`Next Turn (${seconds})`);
       expect(onNext).not.toHaveBeenCalled();
-      const cleanups = effects.map((effect) => effect() as (() => void) | undefined);
+      effects.forEach((effect) => effect());
       vi.advanceTimersByTime(1000);
-      cleanups.forEach((cleanup) => cleanup?.());
     }
     vi.advanceTimersByTime(60_000);
     expect(onNext).toHaveBeenCalledTimes(1);
@@ -432,6 +467,7 @@ describe('reaching the goal', () => {
     expect(text(html())).toContain('One final round comes after this one.');
     playToResult(true);
     expect(text(html())).not.toContain('reached the goal of');
+    expect(text(html())).not.toContain('One final round');
     useGameStore.getState().nextTurn();
     expect(text(html())).toContain('Final round: 1 more after this turn');
     playTurns(true);
@@ -456,6 +492,7 @@ describe('reaching the goal', () => {
   });
 
   it('gives way to the next turn once closed', () => {
+    const onNext = vi.fn();
     const render = rerenderer(() =>
       ResultActions({
         name: 'Ana',
@@ -464,13 +501,15 @@ describe('reaching the goal', () => {
         stillToPlay: [],
         nextName: 'Ana',
         turnsLeft: 1,
-        onNext: vi.fn(),
+        onNext,
       }),
     );
     const [dialog] = render();
     expect(dialog.type).toBe(EndgameDialog);
     dialog.props.onClose();
-    expect(render().map((element) => element.type)).toEqual([NextTurn]);
+    const after = render();
+    expect(after.map((element) => element.type)).toEqual([NextTurn]);
+    expect(after[0].props.onNext).toBe(onNext);
   });
 
   it('closes on a tap, but not on the double tap that opened it', () => {
