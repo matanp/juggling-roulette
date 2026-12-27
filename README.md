@@ -15,8 +15,8 @@ npm run dev -- --port 4340
 
 Then open <http://localhost:4340>. The command fails if the port is taken.
 
-To play on a phone on the same network, run the production build, then open the Network address it prints. Buttons don't
-work over the network with `npm run dev`, because Next blocks other devices from its dev server.
+To play on a phone on the same network, run the production build, then open the Network address it prints. With
+`npm run dev` the phone stays on "Loading…", because Next blocks other devices from its dev server.
 
 ```bash
 npm run build
