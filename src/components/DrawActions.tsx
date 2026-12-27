@@ -31,8 +31,10 @@ export default function DrawActions({ types, lastType, points, onDraw, onStop }:
 
   return (
     <div className="flex flex-col gap-2">
-      {/* Above the draw buttons, so that they stay put when this appears */}
-      {lastType !== undefined && (
+      {/* Its space is kept before the first draw, so that the draw buttons never move */}
+      {lastType === undefined ? (
+        <div className="h-12" />
+      ) : (
         <button type="button" className="btn btn-primary" onClick={(event) => press(event, onStop)}>
           Stop &amp; Attempt for {points} {points === 1 ? 'point' : 'points'}
         </button>

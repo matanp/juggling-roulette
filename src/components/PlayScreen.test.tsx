@@ -15,6 +15,13 @@ vi.hoisted(() => {
   vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} });
 });
 
+// Rendering to HTML never runs effects, so keep them for a test to run
+const effects = vi.hoisted(() => [] as (() => void)[]);
+vi.mock('react', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('react')>()),
+  useEffect: (effect: () => void) => void effects.push(effect),
+}));
+
 /** One type's cards, drawn in this order. A trailing "+" marks a combo card. */
 function pile(type: CardType, ...names: string[]): RouletteCard[] {
   return names.map((name) => ({ id: name, name, type, combo: name.endsWith('+') }));
@@ -150,6 +157,18 @@ describe('pressing the buttons', () => {
     stop.props.onClick({ timeStamp: 1300 });
     expect(onDraw.mock.calls).toEqual([['TRICK']]);
     expect(onStop).not.toHaveBeenCalled();
+  });
+
+  it('ignores the second tap of the double tap that brought the buttons on screen', () => {
+    const onDraw = vi.fn();
+    effects.length = 0;
+    const [, drawTrick] = buttons(onDraw, vi.fn());
+    effects.forEach((effect) => effect());
+    const shownAt = performance.now();
+    drawTrick.props.onClick({ timeStamp: shownAt + 100 });
+    expect(onDraw).not.toHaveBeenCalled();
+    drawTrick.props.onClick({ timeStamp: shownAt + 500 });
+    expect(onDraw).toHaveBeenCalledTimes(1);
   });
 
   it('builds the trick in the store and moves to the attempt', () => {
